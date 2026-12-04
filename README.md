@@ -1,38 +1,154 @@
 # BlurTransition
-![Font Awesome Swift](https://github.com/Vaberer/Font-Awesome-Swift/blob/master/resources/opensource_matters.png)
 
-Follow me: [@vaberer](https://twitter.com/vaberer)
+[![CI](https://github.com/Vaberer/BlurTransition/actions/workflows/ci.yml/badge.svg)](https://github.com/Vaberer/BlurTransition/actions/workflows/ci.yml)
+![Swift 6](https://img.shields.io/badge/Swift-6-orange.svg)
+![Platforms](https://img.shields.io/badge/platforms-iOS%2016%20%7C%20macOS%2013%20(SwiftUI)-blue.svg)
+![SPM](https://img.shields.io/badge/SPM-compatible-brightgreen.svg)
 
-I like &#9733;. Do not forget to &#9733; this project.
+Screen transitions in which the screen underneath blurs while the new one fades and zooms in.
+For UIKit (push, pop with an interactive edge swipe, modal presentation) and SwiftUI, in Swift 6 with strict concurrency.
 
-Demonstrating UIVisualEffects created via Storyboard and custom transitions
-
+```swift
+navigationController.useBlurTransition()        // push and pop
+presentWithBlur(CardViewController())           // modal over a blurred screen
+content.blurredOverlay(isPresented: $showsCard) { Card() }   // SwiftUI
+```
 
 <p align="center">
-  <img height="480" src="https://github.com/Vaberer/BlurTransition/blob/master/demo.gif" />
+  <img width="300" src="resources/demo.gif" alt="The example app: push, pop and a modal over a blurred screen"/>
 </p>
 
-<h2>Blur Effects</h2>
-Demonstrating of using UIVisualEffect to achieve Vibrancy & Blur effect in FirstVC Controller. 
-Demonstrating of using UIVisualEffect to achieve Vibrancy effect in SecondVC Controller. 
+## What's new in 2.0
 
-All UI Elements are made only in Storyboard. Works for all devices and Landscape mode
+Version 1 (2015) was an Objective-C demo app with a storyboard. 2.0 turns the idea into a library:
 
-<h2>Custom Transitions</h2>
+- **Swift Package** with a UIKit and a SwiftUI API, instead of code to copy from a demo.
+- **UIKit**: an animator (`UIViewControllerAnimatedTransitioning`, interruptible), a transitioning delegate with a
+  presentation controller for modals, and a navigation controller delegate with an interactive pop.
+- **SwiftUI**: `.transition(.blur)` and `.blurredOverlay(isPresented:)`.
+- **Swift 6** with strict concurrency, iOS 16+. The SwiftUI part also works on macOS 13+.
+- **Tests** with Swift Testing and **GitHub Actions**, an **example app** in SwiftUI and UIKit.
 
+## Requirements
 
-Custom Transitions do not use frames to move elements but only CONSTRAINTS**. Solution for projects which use constraints, so it works in landscape mode without any issues, too.
+- Xcode 16 or newer (Swift 6). Tested with Xcode 27.2.
+- iOS 16. The SwiftUI API also builds for macOS 13.
 
-For Navigation custom transitions, impelemnt in FirstVC <code>UINavigationControllerDelegate, UIViewControllerTransitioningDelegate</code> protocols.
-Custom Objects for Transitions are <code>PushAnimator, PopAnimator</code> and for modal transition <code>ModalAnimator</code>.
+## Installation
 
-<h2>Author</h2>
+In Xcode: **File › Add Package Dependencies…** and enter `https://github.com/Vaberer/BlurTransition`.
 
-Patrik Vaberer, patrik.vaberer@gmail.com<br/>
-<a target="_blank" href="https://sk.linkedin.com/in/vaberer">LinkedIn</a><br>
-<a target="_blank" href="http://vaberer.com">Blog</a>
+Or in `Package.swift`:
 
+```swift
+dependencies: [
+    .package(url: "https://github.com/Vaberer/BlurTransition.git", from: "2.0.0"),
+],
+targets: [
+    .target(name: "MyApp", dependencies: [
+        .product(name: "BlurTransition", package: "BlurTransition"),
+    ]),
+]
+```
 
-<h2>Licence</h2>
+```swift
+import BlurTransition
+```
 
-BlurTransition is available under the MIT license. See the LICENSE file for more info.
+## UIKit
+
+### Push and pop
+
+```swift
+let navigation = UINavigationController(rootViewController: ListViewController())
+navigation.useBlurTransition()
+```
+
+The pushed screen fades in over the blurred previous one. A swipe from the left edge pops interactively
+and can be cancelled halfway. The transition object becomes the navigation controller's delegate and lives as long as
+the navigation controller. If you need your own delegate, return the animator from it:
+
+```swift
+func navigationController(
+    _ navigationController: UINavigationController,
+    animationControllerFor operation: UINavigationController.Operation,
+    from fromVC: UIViewController,
+    to toVC: UIViewController
+) -> (any UIViewControllerAnimatedTransitioning)? {
+    switch operation {
+    case .push: BlurTransitionAnimator(direction: .forward)
+    case .pop: BlurTransitionAnimator(direction: .backward)
+    default: nil
+    }
+}
+```
+
+### Modal over a blurred screen
+
+```swift
+presentWithBlur(CardViewController())
+```
+
+The presenting screen stays visible and blurred under the modal, and the blur clears when the modal is dismissed.
+Give the presented view controller a clear or translucent background. To set it up yourself:
+
+```swift
+let transition = BlurTransition()           // keep a strong reference, transitioningDelegate is weak
+card.modalPresentationStyle = .custom
+card.transitioningDelegate = transition
+present(card, animated: true)
+```
+
+### Configuration
+
+```swift
+let configuration = BlurTransitionConfiguration(
+    blurStyle: .systemUltraThinMaterial,    // any UIBlurEffect.Style
+    duration: 0.5,
+    scale: 1.1,                             // the zoom of the incoming screen, 1 for none
+    dampingRatio: 0.8                       // spring, 1 for no bounce
+)
+navigationController.useBlurTransition(configuration: configuration)
+presentWithBlur(card, configuration: .dark) // the dark blur of the 2015 demo
+```
+
+## SwiftUI
+
+```swift
+// A view fades in from a blur and fades out into one.
+if showsDetail {
+    DetailView()
+        .transition(.blur)
+}
+
+// With your own radius and zoom
+.transition(.blur(radius: 30, scale: 1))
+
+// Blur this view and show something on top of it
+MapView()
+    .blurredOverlay(isPresented: $showsCard) {
+        CardView(close: { showsCard = false })
+    }
+```
+
+`blurredOverlay` blurs and dims the view underneath, disables its touches and hides it from VoiceOver while the
+overlay is shown. `radius`, `dimming` and `animation` are parameters.
+
+## Example app
+
+[`Example/`](Example) has an app with a UIKit tab (push, interactive pop, modal) and a SwiftUI tab.
+The Xcode project is generated by [XcodeGen](https://github.com/yonaskolb/XcodeGen) from `Example/project.yml`:
+
+```sh
+cd Example && xcodegen generate && open BlurTransitionExample.xcodeproj
+```
+
+The example app's tests run the transitions in a real window.
+
+## Author
+
+Patrik Vaberer, [LinkedIn](https://www.linkedin.com/in/vaberer)
+
+## License
+
+BlurTransition is available under the MIT license. See [LICENSE](LICENSE).
